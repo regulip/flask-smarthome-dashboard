@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <title>Okosotthon Vezérlőpult</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; background-color: #f4f4f9; text-align: center; padding: 50px; }
+        .card { background: white; padding: 30px; border-radius: 15px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); display: inline-block; margin: 10px; vertical-align: top; min-width: 220px;}
+        .chart-card { background: white; padding: 30px; border-radius: 15px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); margin: 20px auto; width: 80%; max-width: 800px;}
+        h1 { color: #333; font-size: 20px; margin-bottom: 20px;}
+        .data { font-size: 28px; font-weight: bold; color: #007BFF; margin: 15px 0; }
+        .time { font-size: 14px; color: #888; margin-top: 20px;}
+        .icon { font-size: 50px; margin-bottom: 20px; transition: all 0.3s ease; }
+        .icon.off { filter: grayscale(100%); opacity: 0.3; text-shadow: none; }
+        .icon.on-yellow { filter: grayscale(0%); opacity: 1; text-shadow: 0 0 20px #f1c40f; }
+        .icon.on-blue { filter: grayscale(0%); opacity: 1; text-shadow: 0 0 20px #007bff; }
+        .switch { position: relative; display: inline-block; width: 60px; height: 34px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #ccc; transition: .4s; border-radius: 34px; }
+        .slider:before { position: absolute; content: ""; height: 26px; width: 26px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; }
+        input:checked + .slider { background-color: #28a745; }
+        input:focus + .slider { box-shadow: 0 0 1px #28a745; }
+        input:checked + .slider:before { transform: translateX(26px); }
+    </style>
+</head>
+<body>
+
+    <div class="card">
+        <h1>Nappali Hőmérséklet</h1>
+        <div class="data" id="temp-display">🌡️ {{ temp }} °C</div>
+        <div class="data" id="hum-display">💧 {{ humidity }} %</div>
+        <div class="time" id="time-display">Utolsó adat: {{ time }}</div>
+    </div>
+
+    <div class="card">
+        <h1>TV LED Szalag</h1>
+        <div class="icon off" id="icon-govee">📺</div><br>
+        <label class="switch">
+            <!-- Hozzáadtuk az id="chk-govee" azonosítót! -->
+            <input type="checkbox" id="chk-govee" onchange="toggleDevice('govee', 'govee', this.checked, 'on-blue')">
+            <span class="slider"></span>
+        </label>
+    </div>
+
+    <div class="card">
+        <h1>1. Okosizzó</h1>
+        <div class="icon off" id="icon-bulb1">💡</div><br>
+        <label class="switch">
+            <input type="checkbox" id="chk-bulb1" onchange="toggleDevice('tuya', 'bulb1', this.checked, 'on-yellow')">
+            <span class="slider"></span>
+        </label>
+    </div>
+
+    <div class="card">
+        <h1>2. Okosizzó</h1>
+        <div class="icon off" id="icon-bulb2">💡</div><br>
+        <label class="switch">
+            <input type="checkbox" id="chk-bulb2" onchange="toggleDevice('tuya', 'bulb2', this.checked, 'on-yellow')">
+            <span class="slider"></span>
+        </label>
+    </div>
+
+    <div class="card">
+        <h1>Villanykapcsoló</h1>
+        <div class="icon off" id="icon-switch">⚡</div><br>
+        <label class="switch">
+            <input type="checkbox" id="chk-switch" onchange="toggleDevice('tuya', 'switch', this.checked, 'on-yellow')">
+            <span class="slider"></span>
+        </label>
+    </div>
+
+    <div class="chart-card">
+        <h1>Hőmérséklet Változás</h1>
+        <canvas id="tempChart"></canvas>
+    </div>
+
+    <script>
+        // Állapot szinkronizálása betöltéskor
+        function syncDeviceStatus() {
+            fetch('/api/device-status')
+                .then(response => response.json())
+                .then(data => {
+                    // A kapott adatok (true/false) alapján beállítjuk a gombokat
+                    updateToggleUI('govee', data.govee, 'on-blue');
+                    updateToggleUI('bulb1', data.bulb1, 'on-yellow');
+                    updateToggleUI('bulb2', data.bulb2, 'on-yellow');
+                    updateToggleUI('switch', data.switch, 'on-yellow');
+                })
+                .catch(err => console.error("Nem sikerült lekérni a státuszt:", err));
+        }
+
+        function updateToggleUI(deviceId, isReady, glowClass) {
+            const checkbox = document.getElementById('chk-' + deviceId);
+            const icon = document.getElementById('icon-' + deviceId);
+
+            if (checkbox) checkbox.checked = isReady;
+
+            if (isReady) {
+                icon.classList.remove('off');
+                icon.classList.add(glowClass);
+            } else {
+                icon.classList.remove(glowClass);
+                icon.classList.add('off');
+            }
+        }
+
+        // Amint betölt az oldal, azonnal lefut a szinkronizáció
+        window.onload = syncDeviceStatus;
+
+        // Kapcsolás
+        function toggleDevice(apiType, deviceId, isChecked, glowClass) {
+            updateToggleUI(deviceId, isChecked, glowClass); // Vizuális frissítés azonnal
+            const action = isChecked ? 'on' : 'off';
+            let targetUrl = apiType === 'govee' ? `/govee/${action}` : `/tuya/${deviceId}/${action}`;
+            fetch(targetUrl, { method: 'POST' }).catch(err => console.error('Hiba:', err));
+        }
+
+        // Hőmérséklet és Grafikon
+        function updateSensorData() {
+            fetch('/api/latest-data').then(res => res.json()).then(data => {
+                document.getElementById('temp-display').innerText = '🌡️ ' + data.temp + ' °C';
+                document.getElementById('hum-display').innerText = '💧 ' + data.humidity + ' %';
+                document.getElementById('time-display').innerText = 'Utolsó adat: ' + data.time;
+            });
+        }
+        setInterval(updateSensorData, 30000);
+
+        let myChart = null;
+        function updateChart() {
+            fetch('/api/chart-data').then(res => res.json()).then(data => {
+                const ctx = document.getElementById('tempChart').getContext('2d');
+                if (myChart) {
+                    myChart.data.labels = data.labels;
+                    myChart.data.datasets[0].data = data.temps;
+                    myChart.update();
+                } else {
+                    myChart = new Chart(ctx, {
+                        type: 'line',
+                        data: {
+                            labels: data.labels,
+                            datasets: [{ label: 'Hőmérséklet (°C)', data: data.temps, borderColor: '#ff5733', backgroundColor: 'rgba(255, 87, 51, 0.2)', borderWidth: 2, fill: true, tension: 0.3 }]
+                        },
+                        options: { responsive: true }
+                    });
+                }
+            });
+        }
+        updateChart();
+        setInterval(updateChart, 60000);
+    </script>
+</body>
+</html>

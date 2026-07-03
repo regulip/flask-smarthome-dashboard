@@ -1,0 +1,14 @@
+# Titkos környezeti változók
+.env
+
+# Helyi adatbázisok
+*.db
+*.sqlite3
+
+# Python átmeneti fájlok
+__pycache__/
+*.pyc
+
+# Teszt szkriptek kizárása
+*_test.py
+*control.py
